@@ -202,6 +202,7 @@ static int measured_write_speeds[CARD_COUNT] = {0};
  * 2 EDMAC timeout, 3 compressed frame too large */
 static volatile int buffer_full_reason = 0;
 static int measured_compression_ratio = 0;
+static int peak_compression_ratio = 0;    /* largest frame of the take, for RECDBG.LOG */
 
 static CONFIG_INT("raw.pre-record", pre_record, 0);
 static int pre_record_triggered = 0;    /* becomes 1 once you press REC twice */
@@ -1193,7 +1194,15 @@ void update_resolution_params()
     
     max_frame_size = frame_size_padded;
 
-    if (OUTPUT_COMPRESSION)
+    if (OUTPUT_COMPRESSION && lossless_6d2)
+    {
+        /* The 6D2's 12-bit table makes detailed ISO 800-1600 frames about the
+         * size of an uncompressed one, so a frame needs room above that: the
+         * encoder failed at 99.8% on a shoot and ended the take. 125%, plus
+         * the 4096 bytes lossless.c keeps back from the encoder. */
+        max_frame_size = ((frame_size_padded / 4 * 5 + 4095) & ~4095) + 4096;
+    }
+    else if (OUTPUT_COMPRESSION)
     {
         /* assume the compressed output will not exceed uncompressed frame size */
         /* max frame size for the lossless routine also has unusual alignment requirements */
@@ -2248,7 +2257,10 @@ int setup_buffers()
     int chunk_index = 0;
     chunk_index = add_mem_suite(shoot_mem_suite, chunk_index, max_frame_size, fullres_buf_size);
     printf("%d slots from shoot_malloc.\n", valid_slot_count);
+    int shoot_slots = valid_slot_count;
     chunk_index = add_mem_suite(srm_mem_suite, chunk_index, max_frame_size, fullres_buf_size);
+    rec_log("buffers: %d slots of %d bytes (%d shoot, %d srm)", valid_slot_count, max_frame_size,
+            shoot_slots, valid_slot_count - shoot_slots);
 
     if (0)
     {
@@ -3673,7 +3685,8 @@ static void compress_task()
 
             if (1)
             {
-                if (compressed_size >= frame_size_uncompressed)
+                /* the 6D2 has room above uncompressed (see max_frame_size) */
+                if (compressed_size >= frame_size_uncompressed && !lossless_6d2)
                 {
                     printf("\nCompressed size higher than uncompressed - corrupted frame?\n");
                     printf("Please reboot, then decrease vertical resolution in crop_rec menu.\n\n");
@@ -3703,6 +3716,7 @@ static void compress_task()
             if (compressed_size > 0)
             {
                 measured_compression_ratio = (compressed_size/128) * 100 / (frame_size_uncompressed/128);
+                peak_compression_ratio = MAX(peak_compression_ratio, measured_compression_ratio);
             }
         }
         else
@@ -4311,6 +4325,7 @@ void raw_video_rec_task(uint32_t card_index)
 
         clip_info_raw_take_start();
         rec_trace = get_config_var("d7probe.rectrace");   /* 0 unless the dev module is loaded */
+        peak_compression_ratio = 0;
         rec_log("========== TAKE START, card=%d, srm_enabled=%d",
                 card_index, (int)use_srm_memory);
         rec_log_mem("take start");
@@ -5162,6 +5177,9 @@ cleanup:
         raw_recording_state = RAW_IDLE;
         clip_info_raw_take_end(frame_count > 1);
         if (temp_6d2) rec_log("take end: board %d C", board_celsius());
+        if (lossless_6d2 && OUTPUT_COMPRESSION)
+            rec_log("take end: largest frame %d%% of uncompressed, room for %d%%", peak_compression_ratio,
+                    (max_frame_size - 4096) / (frame_size_uncompressed / 100));
         rec_log("========== TAKE END (state back to IDLE)");
         rec_trace = 0;      /* the next take reads the switch again */
 
