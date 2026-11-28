@@ -1,6 +1,6 @@
 # Roadmap
 
-Current as of v136, 6 November 2026. Finished work is in the [development log](devlog.md), and addresses and measurements are in the [findings](findings.md).
+Current as of v137, 28 November 2026. Finished work is in the [development log](devlog.md), and addresses and measurements are in the [findings](findings.md).
 
 ## Needs a camera test
 
@@ -11,6 +11,10 @@ Current as of v136, 6 November 2026. Finished work is in the [development log](d
 
 ## Open problems
 
+- **Lossless frames over 125% still end the take.** v137 raised the limit from 99.8%, after a shoot lost takes to it. Frames over 100% have not been recorded on the camera yet. Next:
+  - A 12-bit Huffman table fitted to noisy footage, possibly chosen per ISO. It needs proof that Canon's encoder accepts it.
+  - Carrying on past one failed frame, instead of ending the take.
+  - The trace's take-end "room for" figure is wrong. It's worked out after the settings reset.
 - **Crashes after crop-mode takes.** Five on v130, each 10 to 35 s after a take ended, all `LvJob.c:203` then `EvfState.c:660/584`. None since, and no fix was aimed at them. If they return, add menu and zoom events to the recording trace.
 - **59.94p above 1920×960 can fail.** The encoder needs more than a frame's time. The menu doesn't stop you choosing it, so a cap is worth adding.
 - **From the v87 code review, still open:**

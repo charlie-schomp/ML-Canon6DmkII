@@ -253,6 +253,10 @@ unchanged on top of it. Verified on the camera:
   14 and 12-bit, 23.976 and 59.94p. Each frame must use exactly its declared rows and end within the
   last byte before EOI. MLV Drive serves the frames as uncompressed CinemaDNG, pixel-identical to
   an independent decoder.
+- **Frame size on detailed scenes.** With the fixed 12-bit table (code lengths 3,2,2,2,4,5,6,7,9,9,10,10,10 by
+  category), sharp, detailed frames at ISO 800 to 1600 compress to about 100% of uncompressed. Most differences fall in categories 5 to 8,
+  where the code costs as much as the raw bits or more. An optimal table built from those frames would give about 71%. At ISO 100 the same
+  table gives 51 to 59%. mlv_lite gives the encoder 125% since v137, because a frame that overflows ends the take.
 - **Noise identical to uncompressed footage** of the same scene: single-frame flat-block noise,
   lossless / uncompressed, median 0.996 (14-bit) and 1.002 (12-bit) across the signal range.
 

@@ -1,6 +1,6 @@
 # Magic Lantern for the Canon EOS 6D Mark II — development log
 
-**Build v136 · 6 November 2026 · firmware 1.1.1 · base `magiclantern_simplified` `dev` @ `142472e95` (merged in v132; the port began at `40c0a133b`)**
+**Build v137 · 28 November 2026 · firmware 1.1.1 · base `magiclantern_simplified` `dev` @ `142472e95` (merged in v132; the port began at `40c0a133b`)**
 
 The 6D Mark II is a DIGIC 7 body. The official ML build for it boots and shows the menu, and not
 much else. This port adds raw video at 10/12/14-bit, lossless raw video at 14 and 12-bit, an in-camera H.264
@@ -14,13 +14,13 @@ hard way are collected in the appendices.
 
 ---
 
-## Status at v136
+## Status at v137
 
 | | |
 |---|---|
 | **Working** | Raw video (MLV) 14/12/10-bit · **14 and 12-bit lossless at 23.976 and 59.94p, and in crop mode** · gyro log inside the clip (experimental) · clip slate · card time left and temperature warning in the recording status · 1080p up to 2048 wide · 1:1 crop mode up to 3072×926 · **RAW + H.264 proxy on one card** · scratch WAV with clip-named files and a level meter · video dual ISO (crop readout) · focus peaking, zebras, false colour, waveform, histogram, vectorscope, spotmeter, magic zoom (YUV and raw sources) · recorded-area frame guides · flip-screen overlays in all three positions · top buttons (AF, ISO, DRIVE/metering/AF-point) as overlay toggles · shutter angle lock · **Format card, keep ML** · clean HDMI · shutter angle · photo dual ISO · `mlv_play` (10/12/14-bit, slow) |
 | **Not possible so far** | FPS override · 24p in the crop readout · 4K / custom crop windows · expo override · video dual ISO in 1080p · ML audio capture (`mlv_snd`) · H.264 bitrate control · telling DRIVE, metering and the AF-point button apart (the MPU sends identical messages) |
-| **Known limit** | 59.94p above 1920×960 fails: the encoder needs more than a frame's time |
+| **Known limit** | 59.94p above 1920×960 fails: the encoder needs more than a frame's time · a lossless frame over 125% of uncompressed ends the take |
 | **Firmware 1.2.0** | Source kept in step; last booted in QEMU at v83; not shipped |
 
 ---
@@ -680,6 +680,22 @@ plain Rec.709 display shows at 3 to 12%. The tools were right: the raw histogram
 - **Speculars.** Every clip checked saturates at the top of the range at every ISO from 100 to 1600, so the white level is right. Green clips first: in `M06-1605`, where green has clipped, red is at
   72% of its range and blue at 48%. Under 1% of pixels barely registers on Resolve's histogram, so raw false colour on the camera is the better warning.
 - **Published files brought up to date:** the download (it was still v90), README, roadmap, user guide and gyro test. A new field test replaces the v79 fast-card test and the v77 retest.
+
+### v137 · 28 November
+
+**Lossless takes stopped themselves on a real shoot.** Day 1 of a production, on v136: of 89 clips, 12 takes stopped partway through and 15 failed on their
+first frame, nearly all on detailed scenes at ISO 800 to 1600. Every failure in the recording trace is `lossless encoder error -7` or `-5`, with the card writing at 65 to 76 MB/s.
+The encoder ran out of output room. Its buffer was 99.8% of an uncompressed frame, mlv_lite having assumed a compressed frame is never bigger. With the fixed 12-bit Huffman table,
+detailed frames at ISO 800 to 1600 reach about 100%. The largest frame on Day 1 sat exactly at the ceiling, and many came within a few hundred bytes of it.
+
+- **The fix:** 6D2 lossless frames get 125% of uncompressed. The check that ended a take when a frame was bigger than uncompressed no longer applies on the 6D2. At 2048×856 a slot is
+  3,293,184 bytes, and a take gets 81 slots (67 from shoot memory, 14 from SRM), down from about 104.
+- **The trace** now records each take's slot count and its largest frame as a percentage of uncompressed. The take-end line's "room for" figure is wrong (2088%): it's worked out after the
+  take's settings are reset. The slot size above is the true figure, 125%.
+- **On the camera:** seven takes at ISO 1600 to 6400, up to 2 minutes, all ran until stopped, with no encoder errors. Their largest frames were 76 to 85%, so frames over 100%
+  have not yet been recorded on the camera.
+- **Trace gaps on two cards** were settings, not code: those cards had no `d7probe.cfg`, so the trace was off after the first restart with them in.
+- **Still to do:** a better 12-bit table, which would put the failing frames at about 71%, and carrying on past one bad frame instead of ending the take.
 
 ---
 
